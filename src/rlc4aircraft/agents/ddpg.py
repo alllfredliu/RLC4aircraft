@@ -10,7 +10,13 @@ from torch.nn import functional as F
 
 from rlc4aircraft.agents.networks import Actor, Critic
 from rlc4aircraft.agents.replay_buffer import Transition
-from rlc4aircraft.contracts import DDPGConfig, NetworkConfig, NoiseProtocol
+from rlc4aircraft.contracts import (
+    DDPGConfig,
+    DeterministicPolicyProtocol,
+    NetworkConfig,
+    NoiseProtocol,
+    map_action_norm_to_physical,
+)
 
 
 def resolve_device(device: str, param_count: int) -> str:
@@ -51,6 +57,13 @@ class DDPGAgent:
             action = np.clip(action + noise.sample(), -1, 1).astype(np.float32)
             self.noise_sigma = noise.sigma
         return action
+
+    @torch.no_grad()
+    def act_physical(
+        self, obs: np.ndarray, noise: NoiseProtocol | None = None, deterministic: bool = True
+    ) -> np.ndarray:
+        a_norm = self.act(obs, noise=noise, deterministic=deterministic)
+        return map_action_norm_to_physical(a_norm)
 
     def _tensor(self, array: np.ndarray) -> torch.Tensor:
         return torch.as_tensor(array, device=self.device, dtype=torch.float32)
@@ -106,3 +119,6 @@ class DDPGAgent:
 
         agent, _ = load_checkpoint(path)
         return agent
+
+
+assert issubclass(DDPGAgent, DeterministicPolicyProtocol)

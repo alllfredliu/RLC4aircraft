@@ -7,12 +7,18 @@ import pytest
 
 from conftest import FakeFlightEnv
 from rlc4aircraft.contracts import EnvConfig, Waypoint
-from rlc4aircraft.geodesy import haversine_m
+from rlc4aircraft.geodesy import haversine_m, lla_to_ned
 from rlc4aircraft.scenarios.base import HeadingAltitudeScenario, load_result, run_scenario
 from rlc4aircraft.scenarios.noise import SensorNoiseInjector
+from rlc4aircraft.scenarios.prey_chaser import (
+    ChaserConfig,
+    PreyChaserScenario,
+    build_chaser_ic,
+    compute_engagement_metrics,
+)
 from rlc4aircraft.scenarios.step_noise import StepScenario
 from rlc4aircraft.scenarios.waypoints import WaypointGenerator, WaypointScenario
-from rlc4aircraft.units import M_PER_FT
+from rlc4aircraft.units import M_PER_FT, ft_to_m
 
 
 class LevelPolicy:
@@ -170,3 +176,56 @@ def test_noisy_policy_input_and_rewards(fake_env):
     assert observed[1][4] == pytest.approx(errors.eps_p_rad_s)
     assert observed[1][6] == pytest.approx(2 * result.infos[0]["sensor_telemetry"].alpha_rad)
     assert result.telemetry[0].p_rad_s == 0
+
+
+def test_prey_chaser_initial_offset():
+    prey_ic = EnvConfig().ic
+    chaser_ic = build_chaser_ic(prey_ic, ChaserConfig())
+    dn, de, dd = lla_to_ned(
+        chaser_ic.lat_deg,
+        chaser_ic.lon_deg,
+        ft_to_m(chaser_ic.h_ft),
+        prey_ic.lat_deg,
+        prey_ic.lon_deg,
+        ft_to_m(prey_ic.h_ft),
+    )
+    dist = math.sqrt(dn * dn + de * de + dd * dd)
+    assert dist == pytest.approx(math.sqrt(6000**2 + 800**2 + 300**2), abs=0.2)
+
+
+def test_prey_chaser_uses_same_policy_and_two_envs(tmp_path):
+    created_envs = []
+
+    def factory(cfg):
+        env = FakeFlightEnv(cfg)
+        created_envs.append(env)
+        return env
+
+    policy = LevelPolicy()
+    scenario = PreyChaserScenario()
+    result = scenario.run(factory, EnvConfig(), policy, seed=0, max_steps=5, out=tmp_path)
+    assert len(created_envs) == 2
+    assert created_envs[0] is not created_envs[1]
+    assert result.prey.meta["same_policy_id"] is True
+    assert result.chaser.meta["same_policy_id"] is True
+    assert len(result.prey.telemetry) == len(result.chaser.telemetry) == 5
+    assert (tmp_path / "result.json").exists()
+    assert (tmp_path / "prey" / "telemetry.npz").exists()
+    assert (tmp_path / "chaser" / "telemetry.npz").exists()
+
+
+def test_engagement_metrics():
+    env = FakeFlightEnv()
+    _, info = env.reset(seed=0)
+    base = info["telemetry"]
+    # Construct known vertical separation sequence: 3000m -> 500m -> 3500m (one overshoot)
+    prey = [
+        replace(base, h_ft=base.h_ft + h / M_PER_FT, sim_time_s=i * 0.2)
+        for i, h in enumerate((3000.0, 500.0, 1500.0, 3500.0))
+    ]
+    chaser = [replace(base, sim_time_s=i * 0.2) for i in range(4)]
+    m = compute_engagement_metrics(prey, chaser, control_dt_s=0.2, overshoot_window_s=30.0, overshoot_gain_m=2000.0)
+    assert m["min_range_m"] == pytest.approx(500.0, abs=1e-3)
+    assert m["mean_range_m"] == pytest.approx((3000 + 500 + 1500 + 3500) / 4, abs=1e-3)
+    assert m["overshoot_count"] == 1
+    env.close()

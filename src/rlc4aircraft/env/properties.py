@@ -52,6 +52,7 @@ SPEEDBRAKE_RAD: Final[str] = "fcs/speedbrake-pos-rad"
 SPEEDBRAKE_DEG: Final[str] = "fcs/speedbrake-pos-deg"
 
 ENGINE_PREFIX: Final[str] = "propulsion/engine"
+ENGINE_RUNNING: Final[str] = "propulsion/engine[0]/set-running"
 THRUST: Final[str] = "propulsion/engine/thrust-lbs"
 THRUST_0: Final[str] = "propulsion/engine[0]/thrust-lbs"
 THRUST_1: Final[str] = "propulsion/engine[1]/thrust-lbs"

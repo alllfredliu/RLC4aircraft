@@ -1,4 +1,4 @@
-"""Evaluate one frozen policy on a single-aircraft task."""
+"""Evaluate one frozen policy on Scenarios 1-4."""
 
 import argparse
 import importlib.util
@@ -12,11 +12,21 @@ from rlc4aircraft.config import build_env_config, load_config
 from rlc4aircraft.contracts import ACTION_DIM, OBS_DIM, map_action_norm_to_physical
 from rlc4aircraft.scenarios.base import HeadingAltitudeScenario, ScenarioConfig, run_scenario, save_result
 from rlc4aircraft.scenarios.noise import SensorNoiseInjector
+from rlc4aircraft.scenarios.prey_chaser import (
+    ChaserConfig,
+    EngagementMetricsConfig,
+    PreyChaserScenario,
+)
 from rlc4aircraft.scenarios.step_noise import StepScenario
 from rlc4aircraft.scenarios.waypoints import WaypointGenerator, WaypointScenario
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIGS = {1: "scenario1_heading_alt.yaml", 2: "scenario2_waypoints.yaml", 3: "scenario3_step_noise.yaml"}
+CONFIGS = {
+    1: "scenario1_heading_alt.yaml",
+    2: "scenario2_waypoints.yaml",
+    3: "scenario3_step_noise.yaml",
+    4: "scenario4_prey_chaser.yaml",
+}
 
 
 class RandomPolicy:
@@ -28,6 +38,7 @@ class RandomPolicy:
         self.bias = rng.normal(0, 0.1, ACTION_DIM)
 
     def act(self, obs, *, deterministic=True):
+        del deterministic
         return np.tanh(self.weight @ obs + self.bias)
 
     def act_physical(self, obs):
@@ -50,7 +61,7 @@ def build_task(raw):
     name = cfg.get("name", "scenario1")
     duration = cfg.get(
         "duration_s",
-        255.0 if name == "scenario2" else env.termination.max_steps * env.termination.control_dt_s,
+        255.0 if name in ("scenario2", "scenario4") else env.termination.max_steps * env.termination.control_dt_s,
     )
     scenario_cfg = ScenarioConfig(name, duration)
     term = replace(env.termination, max_steps=math.ceil(duration / env.termination.control_dt_s))
@@ -79,21 +90,36 @@ def build_task(raw):
         injector = SensorNoiseInjector(noise.pop("seed", 12345), {k: v["var"] for k, v in noise.items()})
         steps = [(s["t0"], s["t1"], s["h_c_m"], s["psi_c_deg"]) for s in cfg["steps"]]
         task = StepScenario(steps, noise=injector, enabled=enabled, config=scenario_cfg)
+    elif name == "scenario4":
+        chaser = ChaserConfig(**cfg.get("chaser", {}))
+        metrics = EngagementMetricsConfig(**cfg.get("metrics", {}))
+        waypoints = (
+            WaypointGenerator.fixed(cfg["fixed_waypoints"])
+            if "fixed_waypoints" in cfg
+            else WaypointGenerator.fixed()
+        )
+        task = PreyChaserScenario(
+            waypoints=waypoints,
+            switch_radius_m=cfg.get("switch_radius_m", 800.0),
+            prey_psi0_deg=cfg.get("prey_psi0_deg", 0.0),
+            chaser_cfg=chaser,
+            metrics_cfg=metrics,
+            config=scenario_cfg,
+        )
     else:
-        raise ValueError(f"Unsupported single-aircraft scenario: {name}")
+        raise ValueError(f"Unsupported scenario: {name}")
     return env, task
 
 
 def _mock_environment(config):
-    # This development-only option exercises the same frozen fixture as the contract tests.
     spec = importlib.util.spec_from_file_location("scenario_smoke_fixture", ROOT / "tests/conftest.py")
     module = importlib.util.module_from_spec(spec)
+    assert spec is not None and spec.loader is not None
     spec.loader.exec_module(module)
     return module.FakeFlightEnv(config)
 
 
 def _mock_reward(errors):
-    # Matches the default shaped reward in the repository's FakeFlightEnv.
     return -(
         abs(errors.eps_h_ft) / 2000
         + abs(errors.eps_psi_rad)
@@ -104,6 +130,29 @@ def _mock_reward(errors):
 
 def evaluate(raw, policy, *, dry_run, seed, out):
     config, task = build_task(raw)
+    source = "mock" if dry_run else "simulation"
+
+    if isinstance(task, PreyChaserScenario):
+        if dry_run:
+            env_factory = _mock_environment
+        else:
+            from rlc4aircraft.env.jsbsim_env import JSBSimFlightEnv
+
+            env_factory = JSBSimFlightEnv
+        dual = task.run(
+            env_factory,
+            config,
+            policy,
+            seed=seed,
+            max_steps=5 if dry_run else None,
+            out=out,
+        )
+        print(
+            f"scenario4 ({source}): {len(dual.prey.rewards)} steps, "
+            f"min_range={dual.metrics['min_range_m']:.1f} m, {out}"
+        )
+        return dual
+
     reward_model = None
     if dry_run:
         env = _mock_environment(config)
@@ -118,7 +167,6 @@ def evaluate(raw, policy, *, dry_run, seed, out):
         )
     finally:
         env.close()
-    source = "mock" if dry_run else "simulation"
     result = replace(
         result,
         meta={

@@ -29,10 +29,13 @@ def initial_sample(cfg: EnvConfig, *, gear_up=False):
     if not fdm.load_model(cfg.aircraft.model):
         raise RuntimeError(f"Could not load {cfg.aircraft.model}")
     fdm.disable_output()
-    apply_initial_condition(fdm, cfg, np.random.default_rng(0))
+    apply_initial_condition(fdm, cfg, np.random.default_rng(0), retract_gear=gear_up)
     if gear_up:
         fdm[p.GEAR_CMD] = 0
         fdm[p.GEAR_POS] = 0
+    else:
+        fdm[p.GEAR_CMD] = 1
+        fdm[p.GEAR_POS] = 1
     if not fdm.run_ic():
         raise RuntimeError("JSBSim could not initialize the sample")
     fdm.get_propulsion().init_running(0)
