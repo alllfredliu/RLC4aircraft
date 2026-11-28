@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 import numpy as np
+import pytest
 import torch
 
 from conftest import FakeFlightEnv
@@ -89,3 +90,46 @@ def test_ddpg_act_physical_and_export_policy(tmp_path):
     )
     np.testing.assert_allclose(frozen.act_physical(obs), phys, atol=1e-7)
     assert all(not p.requires_grad for p in frozen.actor.parameters())
+
+
+def test_p1_01_nan_guard_in_replay_and_bellman():
+    from rlc4aircraft.agents.replay_buffer import ReplayBuffer, Transition
+
+    buf = ReplayBuffer(16, 13, 4)
+    obs = np.zeros(13, dtype=np.float32)
+    act = np.zeros(4, dtype=np.float32)
+    nan_obs = np.full(13, np.nan, dtype=np.float32)
+    with pytest.raises(ValueError, match="non-finite"):
+        buf.push(obs, act, -1.0, nan_obs, True, 1)
+    with pytest.raises(ValueError, match="non-finite"):
+        buf.push(obs, act, float("nan"), obs, True, 1)
+
+    # Even if a terminated row carries NaN next_obs in a mixed batch, Bellman target stays finite.
+    agent = DDPGAgent(DDPGConfig(seed=1), NetworkConfig())
+    batch = Transition(
+        obs=np.zeros((2, 13), dtype=np.float32),
+        action_norm=np.zeros((2, 4), dtype=np.float32),
+        reward=np.array([-1000.0, -5.0], dtype=np.float32),
+        next_obs=np.vstack([nan_obs, obs]),
+        terminated=np.array([True, False], dtype=np.bool_),
+        episode_id=np.array([1, 1], dtype=np.int64),
+    )
+    target = agent._target(batch)
+    assert torch.isfinite(target).all()
+    assert float(target[0, 0]) == pytest.approx(-1000.0)
+
+
+def test_p2_01_and_p2_04_env_guards():
+    from rlc4aircraft.env.jsbsim_env import JSBSimFlightEnv
+
+    bad_cfg = replace(EnvConfig(), termination=replace(EnvConfig().termination, control_dt_s=0.0, substeps=0))
+    with pytest.raises(ValueError, match="positive"):
+        JSBSimFlightEnv(bad_cfg)
+
+    env_cfg = replace(EnvConfig(), observation=replace(EnvConfig().observation, wrap_heading=False))
+    env = JSBSimFlightEnv(env_cfg)
+    tel = FakeFlightEnv().reset(seed=0)[1]["telemetry"]
+    tel = replace(tel, psi_rad=np.radians(359.0))
+    cmd = replace(env.config.command.as_command(), psi_c_rad=np.radians(1.0))
+    errs = env._compute_errors(tel, cmd)
+    assert np.degrees(errs.eps_psi_rad) == pytest.approx(2.0, abs=1e-6)

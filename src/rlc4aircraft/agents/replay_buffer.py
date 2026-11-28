@@ -43,6 +43,13 @@ class ReplayBuffer:
         if any(np.ndim(field) != 0 for field in (r, terminated, episode_id)):
             raise ValueError("Reward, termination flag and episode ID must be scalar")
         reward, done, episode = np.float32(r), bool(terminated), np.int64(episode_id)
+        if not (
+            np.isfinite(obs).all()
+            and np.isfinite(next_obs).all()
+            and np.isfinite(action).all()
+            and np.isfinite(reward)
+        ):
+            raise ValueError("Transition contains non-finite values")
         i = self._next
         self._obs[i], self._next_obs[i], self._action[i] = obs, next_obs, action
         self._reward[i], self._terminated[i], self._episode[i] = reward, done, episode

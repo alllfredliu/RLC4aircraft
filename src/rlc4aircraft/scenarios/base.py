@@ -83,7 +83,7 @@ def run_scenario(
     env.set_command_hook(scenario)
     obs, info = env.reset(seed=seed)
     obs, info = scenario.observe(obs, info, env.config)
-    if "sensor_telemetry" in info and reward_model is None and env.config.reward.channels:
+    if "sensor_telemetry" in info and reward_model is None:
         from rlc4aircraft.reward import build_reward
 
         reward_model = build_reward(env.config.reward)

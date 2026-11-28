@@ -1,6 +1,7 @@
 """Render paper figures from saved runs or clearly labelled synthetic examples."""
 
 import argparse
+import json
 from dataclasses import astuple, replace
 from pathlib import Path
 
@@ -180,7 +181,13 @@ def render(source, out, *, returns_path=None):
 
     save(10, figures.plot_fig10_reward_presets(), "")
     if returns is not None:
-        save(12, figures.plot_fig12_training_curve(returns), "Synthetic" if synthetic else "")
+        returns_label = "Synthetic" if synthetic else ""
+        if not synthetic and returns_path is not None:
+            summary_path = Path(returns_path).parent / "summary.json"
+            if summary_path.is_file():
+                meta_src = json.loads(summary_path.read_text(encoding="utf-8")).get("run_source")
+                returns_label = {"mock": "Mock run", "simulation": ""}.get(meta_src, "Recorded")
+        save(12, figures.plot_fig12_training_curve(returns), returns_label)
     for number, run in runs.items():
         label = {"synthetic": "Synthetic", "mock": "Mock run"}.get(run.meta.get("source"), "")
         if number == 1:

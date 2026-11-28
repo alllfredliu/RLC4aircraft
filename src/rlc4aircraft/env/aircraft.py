@@ -120,7 +120,12 @@ class F16Aircraft:
         *,
         h_min_ft: float | None = None,
     ) -> tuple[bool, int]:
-        """Advance n physics ticks, checking only altitude per substep (R9)."""
+        """Advance n physics ticks, checking only altitude per substep (R9).
+
+        Returns (integration_ok, ran_substeps). integration_ok is False if fdm.run()
+        failed or produced a non-finite altitude; hitting h_min_ft stops early with
+        integration_ok=True so episode_outcome() classifies the altitude crash.
+        """
         fdm = self.fdm
         ran = 0
         for _ in range(n):
@@ -129,8 +134,10 @@ class F16Aircraft:
             if not ok:
                 return False, ran
             h_ft = float(fdm[p.H_FT])
-            if not math.isfinite(h_ft) or (h_min_ft is not None and h_ft <= h_min_ft):
+            if not math.isfinite(h_ft):
                 return False, ran
+            if h_min_ft is not None and h_ft <= h_min_ft:
+                return True, ran
         return True, ran
 
     def telemetry(self) -> AircraftTelemetry:

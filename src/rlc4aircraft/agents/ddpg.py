@@ -70,11 +70,15 @@ class DDPGAgent:
 
     @torch.no_grad()
     def _target(self, batch: Transition) -> torch.Tensor:
-        next_obs = self._tensor(batch.next_obs)
-        next_q = self.target_critic(next_obs, self.target_actor(next_obs))
         reward = self._tensor(batch.reward).reshape(-1, 1)
-        terminated = self._tensor(batch.terminated).reshape(-1, 1)
-        return reward + self.cfg.gamma * (1 - terminated) * next_q
+        terminated = torch.as_tensor(batch.terminated, device=self.device, dtype=torch.bool).reshape(-1)
+        target = reward.clone()
+        alive = ~terminated
+        if alive.any():
+            next_obs = self._tensor(batch.next_obs)[alive]
+            next_q = self.target_critic(next_obs, self.target_actor(next_obs))
+            target[alive] = reward[alive] + self.cfg.gamma * next_q
+        return target
 
     def update(self, batch: Transition) -> dict[str, float]:
         obs = self._tensor(batch.obs)

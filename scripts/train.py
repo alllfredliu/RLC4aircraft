@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -70,6 +70,11 @@ def main() -> None:
 
         env = JSBSimFlightEnv(env_cfg)
 
+    run_source = "mock" if args.smoke else "simulation"
+    effective_snapshot = dict(raw)
+    effective_snapshot["ddpg"] = asdict(ddpg_cfg)
+    effective_snapshot["run_source"] = run_source
+
     agent = DDPGAgent(ddpg_cfg, net_cfg, obs_dim=env.observation_dim, act_dim=env.action_dim)
     trainer = Trainer(
         env,
@@ -77,7 +82,8 @@ def main() -> None:
         ddpg_cfg,
         noise_cfg=noise_cfg,
         out_dir=out_dir,
-        config_snapshot=raw,
+        config_snapshot=effective_snapshot,
+        run_source=run_source,
     )
     try:
         report = trainer.train()

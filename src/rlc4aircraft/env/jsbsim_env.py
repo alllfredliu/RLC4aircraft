@@ -64,6 +64,14 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         super().__init__()
         self.config: EnvConfig = config or EnvConfig()
         term = self.config.termination
+        if (
+            not math.isfinite(term.control_dt_s)
+            or not math.isfinite(term.physics_dt_s)
+            or term.control_dt_s <= 0.0
+            or term.physics_dt_s <= 0.0
+            or term.substeps <= 0
+        ):
+            raise ValueError("control_dt_s, physics_dt_s, and substeps must be finite and positive")
         if not math.isclose(term.physics_dt_s * term.substeps, term.control_dt_s, abs_tol=1e-12):
             raise ValueError(
                 f"physics_dt_s * substeps ({term.physics_dt_s * term.substeps}) "
@@ -99,9 +107,8 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         return self.config.command.as_command()
 
     def _compute_errors(self, telemetry: AircraftTelemetry, cmd: Command) -> ErrorState:
-        eps_psi = cmd.psi_c_rad - telemetry.psi_rad
-        if self.config.observation.wrap_heading:
-            eps_psi = wrap_to_pi(eps_psi)
+        # Always wrap heading error to [-pi, pi) for physical reward & ErrorState contract (A5).
+        eps_psi = wrap_to_pi(cmd.psi_c_rad - telemetry.psi_rad)
         return ErrorState(
             eps_h_ft=cmd.h_c_ft - telemetry.h_ft,
             eps_phi_rad=cmd.phi_c_rad - telemetry.phi_rad,
@@ -111,6 +118,10 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
             eps_q_rad_s=cmd.q_c_rad_s - telemetry.q_rad_s,
         )
 
+    @staticmethod
+    def _telemetry_is_finite(telemetry: AircraftTelemetry) -> bool:
+        return all(math.isfinite(getattr(telemetry, f.name)) for f in fields(AircraftTelemetry))
+
     def reset(
         self,
         *,
@@ -118,8 +129,8 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         options: dict[str, Any] | None = None,
     ) -> tuple[np.ndarray, dict[str, Any]]:
         super().reset(seed=seed)
-        actual_seed = seed if seed is not None else self.config.seed
-        self._rng = np.random.default_rng(actual_seed)
+        if seed is not None:
+            self._rng = np.random.default_rng(seed)
         self._step_index = 0
         self._cumulative_reward = 0.0
         self._last_action_phys = np.array(
@@ -150,10 +161,29 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
 
         term = self.config.termination
         h_guard = term.h_min_ft if term.terminate_on_guard else None
-        self._aircraft.step_substeps(term.substeps, h_min_ft=h_guard)
+        run_ok, ran_substeps = self._aircraft.step_substeps(term.substeps, h_min_ft=h_guard)
 
         self._step_index += 1
         telemetry = self._aircraft.telemetry()
+        if not run_ok or not self._telemetry_is_finite(telemetry):
+            # Guard against NaN/Inf telemetry or failed integration polluting replay/Bellman (P1-01, P1-02).
+            fallback_cmd = self.config.command.as_command()
+            fallback_errors = ErrorState(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+            reward = float(self.config.reward.crash_penalty)
+            self._cumulative_reward += reward
+            obs = np.zeros(OBS_DIM, dtype=np.float32)
+            info = {
+                "termination_reason": "crash",
+                "telemetry": telemetry,
+                "errors": fallback_errors,
+                "command": fallback_cmd,
+                "action_norm": map_action_physical_to_norm(a_phys),
+                "step_index": self._step_index,
+                "integration_ok": run_ok,
+                "ran_substeps": ran_substeps,
+            }
+            return obs, reward, True, False, info
+
         cmd = self._current_command(telemetry)
         errors = self._compute_errors(telemetry, cmd)
 
@@ -169,13 +199,15 @@ class JSBSimFlightEnv(gym.Env[np.ndarray, np.ndarray]):
         self._cumulative_reward += reward
 
         obs = self._obs_builder(errors, telemetry, a_phys)
-        info: dict[str, Any] = {
+        info = {
             "termination_reason": outcome.termination_reason,
             "telemetry": telemetry,
             "errors": errors,
             "command": cmd,
             "action_norm": map_action_physical_to_norm(a_phys),
             "step_index": self._step_index,
+            "integration_ok": run_ok,
+            "ran_substeps": ran_substeps,
         }
         return obs, reward, outcome.terminated, outcome.truncated, info
 

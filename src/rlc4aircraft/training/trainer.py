@@ -53,6 +53,7 @@ class Trainer:
         noise_cfg: NoiseConfig | None = None,
         out_dir: str | Path | None = None,
         config_snapshot: Mapping[str, Any] | None = None,
+        run_source: str = "unknown",
         max_steps_per_episode: int | None = None,
     ) -> None:
         self.env = env
@@ -61,6 +62,7 @@ class Trainer:
         self.noise: NoiseProtocol = noise if noise is not None else build_noise(noise_cfg or env.config.noise)
         self.out_dir: Path | None = Path(out_dir) if out_dir is not None else None
         self.config_snapshot = dict(config_snapshot) if config_snapshot is not None else None
+        self.run_source = run_source
         self.max_steps = (
             max_steps_per_episode
             if max_steps_per_episode is not None
@@ -182,6 +184,7 @@ class Trainer:
 
         if self.out_dir is not None:
             summary = {
+                "run_source": self.run_source,
                 "n_episodes": len(returns),
                 "total_steps": total_steps,
                 "best_return": float(best_return) if returns else None,

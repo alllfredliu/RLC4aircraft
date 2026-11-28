@@ -1,7 +1,12 @@
 """Evaluate all four scenarios (Scenarios 1-4)."""
 
 import argparse
+import sys
 from pathlib import Path
+
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
 
 from evaluate import CONFIGS, ROOT, evaluate, load_policy
 

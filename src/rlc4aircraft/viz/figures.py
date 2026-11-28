@@ -95,14 +95,14 @@ def plot_fig14_surfaces(run):
 def plot_fig15_flaps(run):
     t = run.telemetry
     return _time_fig(
-        "Flap deflections",
+        "Scheduled flap deflections",
         run,
         [
             (
-                "Deflection (°)",
+                "Scheduled deflection (°)",
                 [
-                    ("Leading edge", series(t, "lef_pos_norm") * 25),
-                    ("Trailing edge", series(t, "tef_pos_norm") * 20),
+                    ("Leading edge (scheduled)", series(t, "lef_pos_norm") * 25),
+                    ("Trailing edge (scheduled)", series(t, "tef_pos_norm") * 20),
                 ],
             )
         ],
