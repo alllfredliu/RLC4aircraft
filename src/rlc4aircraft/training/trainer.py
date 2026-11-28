@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -55,6 +56,7 @@ class Trainer:
         config_snapshot: Mapping[str, Any] | None = None,
         run_source: str = "unknown",
         max_steps_per_episode: int | None = None,
+        progress_every: int = 50,
     ) -> None:
         self.env = env
         self.agent = agent
@@ -63,6 +65,7 @@ class Trainer:
         self.out_dir: Path | None = Path(out_dir) if out_dir is not None else None
         self.config_snapshot = dict(config_snapshot) if config_snapshot is not None else None
         self.run_source = run_source
+        self.progress_every = progress_every
         self.max_steps = (
             max_steps_per_episode
             if max_steps_per_episode is not None
@@ -102,6 +105,7 @@ class Trainer:
         best_return = -math.inf
         total_steps = 0
         early_stopped = False
+        t_start = time.monotonic()
 
         for episode in range(1, self.cfg.max_episodes + 1):
             obs, _ = self.env.reset(seed=int(rng.integers(0, 2**31 - 1)))
@@ -180,7 +184,30 @@ class Trainer:
 
             if self.early_stop(ep_return):
                 early_stopped = True
+                if self.out_dir is not None:
+                    avg5 = float(np.mean(returns[-self.cfg.early_stop_window :]))
+                    print(
+                        f"[ep {episode}/{self.cfg.max_episodes}] EARLY STOP "
+                        f"ret={ep_return:.2f} avg5={avg5:.2f} best={best_return:.2f} "
+                        f"sigma={self.noise.sigma:.4f} elapsed={time.monotonic() - t_start:.1f}s",
+                        flush=True,
+                    )
                 break
+
+            if (
+                self.out_dir is not None
+                and self.progress_every > 0
+                and (episode == 1 or episode % self.progress_every == 0 or episode == self.cfg.max_episodes)
+            ):
+                avg5 = float(np.mean(returns[-min(len(returns), self.cfg.early_stop_window) :]))
+                avg50 = float(np.mean(returns[-min(len(returns), 50) :]))
+                closs = update_history[-1]["critic_loss"] if update_history else float("nan")
+                print(
+                    f"[ep {episode}/{self.cfg.max_episodes}] steps={total_steps} "
+                    f"ret={ep_return:.1f} avg5={avg5:.1f} avg50={avg50:.1f} best={best_return:.1f} "
+                    f"sigma={self.noise.sigma:.4f} closs={closs:.3f} elapsed={time.monotonic() - t_start:.1f}s",
+                    flush=True,
+                )
 
         if self.out_dir is not None:
             summary = {
