@@ -1,0 +1,11 @@
+# Scenario 1: Fixed heading & altitude following (SPEC Sect. 4.2.1, Figs. 13-17)
+inherit: default.yaml
+
+scenario:
+  name: scenario1
+  duration_s: 30.0
+  psi0_random: false
+  psi0_deg: 95.0
+  policy:
+    deterministic: true
+    noise: false

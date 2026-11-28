@@ -1,0 +1,22 @@
+# Scenario 3: Stepwise varying target with zero-mean Gaussian sensor noise (SPEC Sect. 4.2.3, Table 6, Fig. 26)
+inherit: default.yaml
+
+scenario:
+  name: scenario3
+  duration_s: 240.0
+  steps:
+    - {t0: 0.0,   t1: 80.0,  h_c_m: 500.0,  psi_c_deg: 350.0}
+    - {t0: 80.0,  t1: 160.0, h_c_m: 2000.0, psi_c_deg: 60.0}
+    - {t0: 160.0, t1: 240.0, h_c_m: 500.0,  psi_c_deg: 350.0}
+  sensor_noise:
+    enabled: true
+    seed: 12345
+    p: {var: 0.01}      # rad/s
+    q: {var: 0.01}
+    r: {var: 0.01}
+    h_m: {var: 1.0}     # metres, exact per Table 6 (converted to ft before eps_h)
+    psi: {var: 0.01}    # rad
+    theta: {var: 0.01}
+    phi: {var: 0.01}
+    alpha: {var: 0.01}
+    beta: {var: 0.01}

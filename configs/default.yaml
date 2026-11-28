@@ -1,0 +1,92 @@
+# ---- environment -----------------------------------------------------------
+aircraft:
+  model: f16
+  root_dir: null                 # null => jsbsim.get_default_root_dir()
+  throttle_ic: 0.5
+
+ic:
+  h_ft: 30000.0
+  u_fps: 750.0
+  v_fps: 0.0
+  w_fps: 0.0
+  lat_deg: 47.0
+  lon_deg: 122.0
+  phi_rad: 0.0
+  theta_rad: 0.0
+  psi_rad: null
+  randomize_psi: true
+
+observation:
+  flap_channel: lef              # [lef|tef|both]   see DESIGN_PLAN 2.5.2
+  wrap_heading: true
+  clip: 2.0
+  # 13 values, index 0..12, see DESIGN_PLAN 2.2 table
+  scale: [0.0005, 0.3183098861837907, 0.3183098861837907, 0.3183098861837907, 1.0, 1.0,
+          2.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+  offset: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+reward:
+  terminal_penalty: -1000.0
+  crash_penalty: -1000.0
+  terminal_penalty_mode: additive
+  positive_clip_eps: 0.0
+  channels:                      # SPEC Table 3, tau = 0 for ALL
+    eps_h:      {kind: piecewise_linear, x_min: -5.0,  x_max: 5.0,  lam: 0.002512562814070352, tau: 0.0}
+    eps_p:      {kind: piecewise_linear, x_min: -0.1,  x_max: 0.1,  lam: 1.6025641025641026,    tau: 0.0}
+    eps_q:      {kind: piecewise_linear, x_min: -0.1,  x_max: 0.1,  lam: 1.6025641025641026,    tau: 0.0}
+    eps_phi:    {kind: piecewise_linear, x_min: -0.02, x_max: 0.02, lam: 1.6025641025641026,    tau: 0.0}
+    eps_theta:  {kind: piecewise_linear, x_min: -0.02, x_max: 0.02, lam: 1.6025641025641026,    tau: 0.0}
+    eps_psi:    {kind: piecewise_linear, x_min: -0.02, x_max: 0.02, lam: 1.6025641025641026,    tau: 0.0}
+
+termination:
+  max_steps: 150
+  control_dt_s: 0.2
+  physics_dt_s: 0.008333333333333333
+  substeps: 24
+  alt_tolerance_ft: 2000.0
+  h_min_ft: 50.0
+  h_max_ft: 60000.0
+  v_min_fps: 50.0
+  terminate_on_guard: true
+
+noise:                           # exploration noise (training only)
+  kind: ou
+  sigma0: 0.2
+  sigma_min: 0.02
+  decay: 1.0e-5
+  theta: 0.15
+  mu: 0.0
+  dt: 0.2
+  seed: null
+
+command:                         # constant reference, DESIGN_PLAN 2.6.0
+  h_c_ft: 27000.0
+  psi_c_rad: 0.0
+  phi_c_rad: 0.0
+  theta_c_rad: 0.0
+  p_c_rad_s: 0.0
+  q_c_rad_s: 0.0
+
+network:
+  actor_hidden: [400, 300]
+  critic_hidden: [400, 300]
+  activation: relu
+  out_init_bound: 0.003
+  out_squash: 1.0e-6
+
+ddpg:
+  gamma: 0.99
+  polyak_tau: 0.001
+  actor_lr: 0.001
+  critic_lr: 0.001
+  batch_size: 256
+  grad_clip_norm: 1.0
+  replay_capacity: 1000000
+  warmup_steps: 1000
+  updates_per_step: 1
+  max_episodes: 5000
+  early_stop_window: 5
+  early_stop_return: -50.0
+  device: cpu
+  torch_num_threads: 2
+  seed: 0

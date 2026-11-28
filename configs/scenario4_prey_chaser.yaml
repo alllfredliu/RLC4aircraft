@@ -1,0 +1,30 @@
+# Scenario 4: Dual-aircraft Prey-Chaser air combat (SPEC Sect. 4.2.4, Figs. 27-29)
+inherit: default.yaml
+
+scenario:
+  name: scenario4
+  duration_s: 255.0
+  prey_psi0_deg: 0.0
+  switch_radius_m: 800.0
+  fixed_waypoints:
+    - [47.0350, 122.0300, 7382.0]
+    - [47.0700, 122.0700, 6277.0]
+    - [47.1200, 122.0350, 7841.0]
+    - [47.0900, 121.9650, 6871.0]
+    - [47.1450, 121.9350, 8588.0]
+    - [47.2000, 122.0000, 8481.0]
+    - [47.1650, 122.0600, 10150.0]
+    - [47.2300, 122.0450, 10421.0]
+    - [47.2800, 121.9700, 12157.0]
+    - [47.2450, 121.8850, 11506.0]
+  chaser:
+    offset_n_m: -6000.0
+    offset_e_m: -800.0
+    offset_h_m: -300.0
+    target_update_hz: 5.0
+    lead_time_s: 0.0
+  metrics:
+    cone_range_m: 1000.0
+    cone_half_angle_deg: 20.0
+    overshoot_window_s: 30.0
+    overshoot_gain_m: 2000.0

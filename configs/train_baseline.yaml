@@ -1,0 +1,8 @@
+# Baseline heading & altitude following training (SPEC Sect. 4.1, DESIGN_PLAN 2.6.0)
+# Tuning note (R2): If 500-ep mean_return shows no upward trend, tune observation.scale first, then ddpg.gamma.
+inherit: default.yaml
+
+scenario:
+  name: scenario1
+  duration_s: 30.0
+  psi0_random: true

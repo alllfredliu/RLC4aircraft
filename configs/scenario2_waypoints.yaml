@@ -1,0 +1,25 @@
+# Scenario 2: 10-waypoint 3D sequence following (SPEC Sect. 4.2.2, Figs. 19-25)
+inherit: default.yaml
+
+scenario:
+  name: scenario2
+  switch_radius_m: 800.0
+  # (lat_deg, lon_deg, h_m) -- geometric reconstruction from Fig. 24 (DESIGN_PLAN 2.6.1, Risk R6)
+  fixed_waypoints:
+    - [47.0350, 122.0300, 7382.0]
+    - [47.0700, 122.0700, 6277.0]
+    - [47.1200, 122.0350, 7841.0]
+    - [47.0900, 121.9650, 6871.0]
+    - [47.1450, 121.9350, 8588.0]
+    - [47.2000, 122.0000, 8481.0]
+    - [47.1650, 122.0600, 10150.0]
+    - [47.2300, 122.0450, 10421.0]
+    - [47.2800, 121.9700, 12157.0]
+    - [47.2450, 121.8850, 11506.0]
+  random:
+    enabled: false
+    count: 10
+    radius_max_m: 12000.0
+    min_leg_m: 3000.0
+    h_range_m: [2000.0, 12500.0]
+    max_dh_m: 2000.0
