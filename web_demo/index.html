@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Flight replay · RLC4Aircraft</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ff8758'/%3E%3Cpath d='m5 23 10-16 1 7 9 9-10-4z' fill='%23151b20'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script src="demo_data.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-plane" viewBox="0 0 24 24"><path d="m12 2 1.6 7.6 7 5.6v1.5l-7.7-2.5-.2 4.3 2.7 2.2v1l-3.4-1-3.4 1v-1l2.7-2.2-.2-4.3-7.7 2.5v-1.5l7-5.6z" fill="currentColor"/></symbol>
+    <symbol id="i-hud" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M1 12h7m8 0h7m-11-8v4m-5 4 3 2 2-3 2 3 3-2"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 5 6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 4v16h18M5 15l5-6 4 4 7-9"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+  </svg>
+  <header class="topbar">
+    <div class="top-inner">
+      <a class="brand" href="#replay" aria-label="RLC4Aircraft home"><svg viewBox="0 0 36 32" aria-hidden="true"><path fill="currentColor" d="m1 25 14-21h7L8 25zm11 0L24 7l11 18h-7l-4-7-5 7z"/></svg>RLC<span>4</span>Aircraft</a>
+      <nav aria-label="Sections"><a href="#replay">Replay</a><a href="#telemetry">Telemetry</a><a href="#lab">Flight lab</a></nav>
+      <span class="local"><i></i> Offline replay</span>
+    </div>
+  </header>
+  <main id="replay">
+    <section class="intro" aria-labelledby="page-title">
+      <div><span class="eyebrow"><b></b> Flight control research</span><h1 id="page-title">Flight replay<span>.</span></h1>
+      <p>Explore a DDPG flight controller across four recorded F-16 evaluations in JSBSim.</p></div>
+      <svg class="blueprint" viewBox="0 0 370 95" aria-hidden="true">
+        <defs><pattern id="blue-grid" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M14 0H0v14" fill="none" stroke="#293741" stroke-width=".65"/></pattern></defs>
+        <rect width="370" height="95" fill="url(#blue-grid)"/>
+        <g fill="none" stroke="#52616c" stroke-width=".8"><path stroke-dasharray="5 4" d="M5 57h356M173 5v80"/><path d="M24 81h284m-284-4v8m284-8v8M327 15v49m-4-49h8m-8 49h8"/></g>
+        <g stroke="#98aab4" stroke-linejoin="round" stroke-width="1.3"><path fill="#202e37" d="m21 52 17-2-3-16 15 1 17 12 26-2-9-30 11 1 29 29 55 1 14-3 22-11 21 1 17 11 30 4 32 10-15 5-55 2-14 6-37-1-14-5-69-2-21 2-36-4-29-1z"/><path fill="#32434a" d="m193 45 24-11 17 1 17 10-33 2z"/><path fill="none" d="m21 52 35 4 36-2 42-6m50 10 65-2 32-7M65 60l68-8 68 2-34 7-54 2zm17-13L45 36l16 14m128 14 38 1 17-6"/><path stroke="#f49368" d="m84 15 11 1 28 28"/></g>
+        <g fill="#8798a3" font-family="monospace" font-size="8"><text x="23" y="12">F-16</text><text x="245" y="91">SIDE ELEVATION</text></g>
+      </svg>
+    </section>
+    <section id="scenarios" class="scenarios" aria-label="Evaluation scenario"></section>
+    <div class="section-heading"><div class="heading-text"><span class="section-mark"></span><h2>Replay console</h2></div><span id="context" class="muted-mono"></span></div>
+    <p id="brief" class="brief"></p>
+    <section class="playback panel" aria-label="Playback">
+      <button id="play" class="play-button"><svg class="icon"><use href="#i-play"/></svg><span>Play</span></button>
+      <button id="reset" class="icon-button" aria-label="Reset replay" title="Reset replay"><svg class="icon"><use href="#i-reset"/></svg></button>
+      <output id="clock" for="timeline" class="clock"></output>
+      <input id="timeline" type="range" step=".01" aria-label="Replay time in seconds">
+      <label class="speed"><select id="speed" aria-label="Playback speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select></label>
+    </section>
+    <div class="displays">
+      <section class="panel display">
+        <div class="panel-head"><h3><svg class="icon"><use href="#i-hud"/></svg>Primary flight display</h3><span id="hud-source" class="small-label">F-16</span></div>
+        <canvas id="hud" role="img" aria-label="Artificial horizon with pitch, bank, heading, airspeed and altitude tapes"></canvas>
+        <div class="metrics" id="metrics"></div>
+      </section>
+      <section class="panel display">
+        <div class="panel-head"><h3><svg class="icon"><use href="#i-map"/></svg>Flight path</h3><div class="segments" id="views" role="group" aria-label="Flight path view"><button data-view="plan" aria-pressed="true">Plan</button><button data-view="orbit" aria-pressed="false">3D</button><button data-view="profile" aria-pressed="false">Profile</button></div></div>
+        <div class="map-wrap"><canvas id="map" role="img" aria-label="Flight path and active waypoint"></canvas>
+        <label id="orbit-control" hidden>Orbit <input type="range" id="orbit" min="-180" max="180" value="35" aria-label="3D view azimuth"></label></div>
+        <div class="map-footer"><div><span class="small-label">Altitude band</span><div class="scale"><span id="alt-low"></span><i></i><span id="alt-high"></span></div></div><div id="track-readout" class="track-readout"></div></div>
+      </section>
+    </div>
+    <section id="telemetry" aria-labelledby="telemetry-title">
+      <div class="section-heading"><div class="heading-text"><span class="section-mark"></span><h2 id="telemetry-title">Flight telemetry</h2></div><span id="plot-clock" class="muted-mono"></span></div>
+      <div id="plots" class="plots"></div>
+      <div id="sensor-detail" class="sensor-detail" hidden><b>Sensor error</b><span>Measured minus true</span><output id="sensor-error"></output></div>
+      <details id="training" class="panel"><summary><span><svg class="icon"><use href="#i-chart"/></svg>Training curve</span><span class="small-label" id="episodes"></span></summary>
+      <div class="training-body"><div class="legend"><span class="raw-key">Episode return</span><span class="smooth-key">50-episode trailing mean</span></div><div id="return-plot"></div></div></details>
+    </section>
+    <section id="lab" aria-labelledby="lab-title">
+      <div class="section-heading"><div class="heading-text"><span class="section-mark"></span><h2 id="lab-title">Flight mechanics lab</h2></div></div>
+      <div class="panel lab"><div><h3>When does a turn pay back?</h3><p>Banking incurs an immediate roll penalty. The reward for reducing heading error arrives later. Compare the turn timescale with the horizon over which DDPG values that reward.</p>
+      <div class="lab-controls"><label>Airspeed <output id="velocity-val" for="velocity"></output><input id="velocity" type="range" min="150" max="350" step="5" value="250"></label>
+      <label>Discount factor <select id="gamma"><option value="0.99">γ = 0.990</option><option value="0.996">γ = 0.996</option></select></label></div></div>
+      <div class="comparison"><div class="lab-bar"><span>Turn payback <small>V / g</small></span><strong id="turn-time"></strong><i id="turn-bar"></i></div><div class="lab-bar horizon-bar"><span>Discount horizon <small>Δt / (1 − γ)</small></span><strong id="horizon-time"></strong><i id="horizon-bar"></i></div><p id="interpretation"></p><small>Δt = 0.2 s · The ±25° dead-zone is a policy-behavior hypothesis. These timescales alone do not determine its width.</small></div></div>
+    </section>
+    <footer><b>RLC4Aircraft</b><span>De Marco, D’Onza &amp; Manfredi · <em>Nonlinear Dynamics</em> (2023)</span></footer>
+    <noscript>Enable JavaScript to play the recorded flights.</noscript>
+  </main>
+</body>
+</html>
