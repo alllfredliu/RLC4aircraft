@@ -109,8 +109,13 @@ def plot_fig15_flaps(run):
     )
 
 
-def _alt_heading(run):
+def _alt_heading(run, *, signed_heading=False):
     t, c = run.telemetry, run.commands
+    psi_deg = series(t, "psi_rad") * DEG_PER_RAD
+    psi_c_deg = series(c, "psi_c_rad") * DEG_PER_RAD
+    if signed_heading:
+        psi_deg = (psi_deg + 180.0) % 360.0 - 180.0
+        psi_c_deg = (psi_c_deg + 180.0) % 360.0 - 180.0
     return [
         (
             "Altitude (m)",
@@ -119,8 +124,8 @@ def _alt_heading(run):
         (
             "Heading (°)",
             [
-                ("Aircraft", series(t, "psi_rad") * DEG_PER_RAD),
-                ("Reference", series(c, "psi_c_rad") * DEG_PER_RAD),
+                ("Aircraft", psi_deg),
+                ("Reference", psi_c_deg),
             ],
         ),
     ]
@@ -128,7 +133,8 @@ def _alt_heading(run):
 
 def plot_fig16_17_states(run):
     t = run.telemetry
-    altitude, heading = _alt_heading(run)
+    signed = run.name == "scenario1"
+    altitude, heading = _alt_heading(run, signed_heading=signed)
     attitude = (
         "Attitude (°)",
         [(label, series(t, f) * DEG_PER_RAD) for label, f in [("Roll", "phi_rad"), ("Pitch", "theta_rad")]],

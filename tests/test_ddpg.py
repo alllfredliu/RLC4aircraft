@@ -92,3 +92,35 @@ def test_update_return_stats(agent, batch):
 
 def test_device_resolution():
     assert resolve_device("auto", 999_999) == "cpu"
+
+
+def test_ddpg_reward_scale_delay_and_target_smoothing(batch, tmp_path):
+    cfg = DDPGConfig(
+        polyak_tau=0.1,
+        reward_scale=0.05,
+        actor_update_delay=2,
+        target_noise_std=0.05,
+        target_noise_clip=0.1,
+        twin_critic=True,
+        seed=5,
+    )
+    ag = DDPGAgent(cfg, NetworkConfig(actor_hidden=(16,), critic_hidden=(16,)))
+    assert ag.critic2 is not None and ag.target_critic2 is not None
+    w0 = ag.actor.net[0].weight.detach().clone()
+    s1 = ag.update(batch)
+    # Step 1: delayed actor must NOT have updated yet.
+    assert torch.equal(ag.actor.net[0].weight, w0)
+    assert np.isfinite(s1["critic_loss"])
+    s2 = ag.update(batch)
+    # Step 2: actor updates on delay boundary.
+    assert not torch.equal(ag.actor.net[0].weight, w0)
+    assert np.isfinite(s2["actor_loss"])
+    # Terminated rows use scaled reward.
+    term_batch = replace(batch, reward=np.full_like(batch.reward, -100.0), terminated=np.ones(32, dtype=bool))
+    np.testing.assert_allclose(ag._target(term_batch).flatten().numpy(), -5.0, atol=1e-5)
+    # Twin-critic checkpoint round-trip preserves critic2 weights.
+    ckpt = tmp_path / "twin.pt"
+    save_checkpoint(ckpt, ag, {"ep": 2})
+    restored, meta = load_checkpoint(ckpt)
+    assert meta == {"ep": 2} and restored.critic2 is not None
+    torch.testing.assert_close(restored.critic2.state_dict(), ag.critic2.state_dict(), rtol=0, atol=0)

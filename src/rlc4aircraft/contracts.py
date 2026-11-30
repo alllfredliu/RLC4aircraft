@@ -114,7 +114,7 @@ class AircraftTelemetry:
     beta_rad: float  # aero/beta-rad
     mach: float
     vc_kts: float
-    nz_g: float  # accelerations/n-pilot-z-norm
+    nz_g: float  # -accelerations/n-pilot-z-norm (+1g level, upward positive)
     gamma_rad: float  # flight-path/gamma-rad
     throttle_pos_norm: float  # fcs/throttle-pos-norm  in [0, 2], >1 => afterburner
     aileron_pos_rad: float  # fcs/aileron-pos-rad
@@ -260,6 +260,12 @@ class DDPGConfig:
     device: Literal["auto", "cpu", "mps"] = "cpu"
     torch_num_threads: int = 2
     seed: int = 0
+    reward_scale: float = 1.0
+    actor_update_delay: int = 1
+    target_noise_std: float = 0.0
+    target_noise_clip: float = 0.0
+    twin_critic: bool = False
+    eval_interval: int = 0
 
 
 @dataclass(frozen=True)
@@ -281,6 +287,8 @@ class InitialConditionConfig:
     theta_rad: float = 0.0
     psi_rad: float | None = None  # None => uniform random [0, 2*pi)
     randomize_psi: bool = True
+    h_range_ft: tuple[float, float] | None = None  # optional uniform [low, high] altitude sampling
+    u_range_fps: tuple[float, float] | None = None  # optional uniform [low, high] speed sampling
 
 
 @dataclass(frozen=True)

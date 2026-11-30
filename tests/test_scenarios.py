@@ -121,8 +121,9 @@ def test_fixed_waypoints_route_length():
     points = [(47, 122)] + [(wp.lat_deg, wp.lon_deg) for wp in WaypointGenerator.fixed()]
     assert len(points) == 11
     distance = sum(haversine_m(*a, *b) for a, b in itertools.pairwise(points))
-    assert distance / 1000 == pytest.approx(64.96, rel=0.01)
-    assert 250 <= distance / 255 <= 260
+    # Digitized Paper Fig. 23/24 route spans ~100.05 km across 10 legs (~8.4-12.4 km each).
+    assert distance / 1000 == pytest.approx(100.05, rel=0.01)
+    assert all(haversine_m(*a, *b) >= 8000 for a, b in itertools.pairwise(points))
 
 
 def test_random_waypoints_respect_disk_leg_and_height_bounds():

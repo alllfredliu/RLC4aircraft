@@ -190,3 +190,38 @@ def test_two_f16_aircraft_instances_are_independent(cfg):
     finally:
         a.close()
         b.close()
+
+
+@pytest.mark.jsbsim
+def test_nz_g_sign_convention_upward_positive(cfg):
+    """Pilot normal load factor nz_g must be positive upward (+1g in level lift, matching Paper Fig. 17)."""
+    air = F16Aircraft(cfg)
+    try:
+        air.reset(rng=np.random.default_rng(0))
+        air.set_actions(np.array([0.0, 0.0, 0.0, 0.5]))
+        ok, _ = air.step_substeps(1)
+        assert ok
+        tel = air.telemetry()
+        assert tel.nz_g == pytest.approx(-float(air.fdm[p.NZ]), abs=1e-9)
+        assert tel.nz_g > 0.0
+    finally:
+        air.close()
+
+
+@pytest.mark.jsbsim
+def test_ic_random_altitude_and_speed_ranges(cfg):
+    ic = replace(cfg.ic, h_range_ft=(24_000.0, 30_000.0), u_range_fps=(600.0, 850.0))
+    air = F16Aircraft(replace(cfg, ic=ic))
+    try:
+        hs, us = [], []
+        rng = np.random.default_rng(123)
+        for _ in range(4):
+            tel = air.reset(rng=rng)
+            hs.append(tel.h_ft)
+            us.append(tel.u_fps)
+            assert 23_990.0 <= tel.h_ft <= 30_010.0
+            assert 595.0 <= tel.u_fps <= 855.0
+        assert len({round(h, 1) for h in hs}) > 1
+        assert len({round(u, 1) for u in us}) > 1
+    finally:
+        air.close()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import math
 from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import Path
@@ -27,6 +28,47 @@ def _build_smoke_env(env_cfg):
     assert spec is not None and spec.loader is not None
     spec.loader.exec_module(module)
     return module.FakeFlightEnv(env_cfg)
+
+
+def _build_eval_fn(env_cfg):
+    """Deterministic multi-IC validation suite covering both dives and climbs across 4 headings."""
+    from rlc4aircraft.env.jsbsim_env import JSBSimFlightEnv
+
+    cases = (
+        (30_000.0, 95.0, 750.0),
+        (30_000.0, 265.0, 750.0),
+        (22_000.0, 170.0, 750.0),
+        (22_000.0, 190.0, 750.0),
+    )
+
+    def _evaluate(agent: DDPGAgent) -> float:
+        total = 0.0
+        for h_ft, psi_deg, u_fps in cases:
+            ic = replace(
+                env_cfg.ic,
+                h_ft=h_ft,
+                u_fps=u_fps,
+                psi_rad=math.radians(psi_deg),
+                randomize_psi=False,
+                h_range_ft=None,
+                u_range_fps=None,
+            )
+            eval_env = JSBSimFlightEnv(replace(env_cfg, ic=ic))
+            try:
+                obs, _ = eval_env.reset(seed=0)
+                ep_ret = 0.0
+                for _ in range(env_cfg.termination.max_steps):
+                    a_phys = agent.act_physical(obs, deterministic=True)
+                    obs, rew, term, trunc, _ = eval_env.step(a_phys)
+                    ep_ret += float(rew)
+                    if term or trunc:
+                        break
+                total += ep_ret
+            finally:
+                eval_env.close()
+        return total / len(cases)
+
+    return _evaluate
 
 
 def main() -> None:
@@ -76,6 +118,7 @@ def main() -> None:
     effective_snapshot["run_source"] = run_source
 
     agent = DDPGAgent(ddpg_cfg, net_cfg, obs_dim=env.observation_dim, act_dim=env.action_dim)
+    eval_fn = None if args.smoke or ddpg_cfg.eval_interval <= 0 else _build_eval_fn(env_cfg)
     trainer = Trainer(
         env,
         agent,
@@ -84,6 +127,7 @@ def main() -> None:
         out_dir=out_dir,
         config_snapshot=effective_snapshot,
         run_source=run_source,
+        eval_fn=eval_fn,
     )
     try:
         report = trainer.train()

@@ -34,7 +34,7 @@ RLC4Aircraftt/
 │   ├── evaluate.py                # 单场景评估入口
 │   ├── run_scenarios.py           # 一键运行全部 4 个场景（--all）
 │   └── make_figures.py            # 从真实仿真或合成数据批量生成 Figs. 10–28
-├── tests/                         # 94 项单元 + JSBSim + 端到端集成测试（快测覆盖率 89.5%）
+├── tests/                         # 99 项单元 + JSBSim + 端到端集成测试（快测覆盖率 89.2%）
 ├── docs/
 │   ├── PAPER_SPEC.md              # 论文精读规格书（含 4 处原论文勘误与单位制数学实证）
 │   ├── DESIGN_PLAN.md             # 系统架构与工程规划（含 JSBSim 1.3.3 f16.xml 9 项排雷）
@@ -64,11 +64,11 @@ uv sync --frozen --python 3.11
 ### 3.1 验证测试与代码规范
 
 ```bash
-# 1. 快速单元测试（不依赖 JSBSim，约 5 秒）+ 覆盖率检查（当前 89.47% >= 85%）
+# 1. 快速单元测试（不依赖 JSBSim，约 5 秒）+ 覆盖率检查（当前 89.19% >= 85%）
 PYTHONPATH=src uv run --frozen pytest -m "not jsbsim and not slow" \
   --cov=src/rlc4aircraft --cov-report=term-missing --cov-fail-under=85
 
-# 2. 全量测试（含真实 JSBSim 引擎测试与 9 项端到端集成测试，共 94 项，约 15 秒）
+# 2. 全量测试（含真实 JSBSim 引擎测试与端到端集成测试，共 99 项，约 15 秒）
 PYTHONPATH=src uv run --frozen pytest --runslow -v
 
 # 3. 静态代码检查
@@ -158,26 +158,23 @@ PYTHONPATH=src uv run --frozen python scripts/make_figures.py \
 
 ### 4.2 训练收敛与 4 大场景真实 JSBSim 闭环结果
 
-使用 `configs/train_baseline.yaml` 默认超参完整训练 5,000 回合后，冻结最佳策略权重 `artifacts/runs/full_train/checkpoints/best.pt`，零样本部署至全部 4 个真实 JSBSim 场景（**全程零坠机、零 NaN**）：
+针对基线首跑暴露出的 4 处确定性实现/配置偏差（`nz_g` 符号反转、场景 3 缺少低空初值、场景 2/4 航点拓扑偏差、Fig. 27/28 图例标签）及策略退化根因（$\gamma=0.99$ 有效视界 `20.0 s` 小于 F-16 小坡度转弯回报周期 $V/g=23.4\text{ s}$ 导致的 $\pm 25^\circ$ 航向死区，以及单一俯冲初态导致的怠速掉速），我们在保留论文 Table 3 原始奖励权重与冻结 Actor 接口不变的前提下，完成了双 Critic 稳定化 DDPG（`gamma=0.996`、`reward_scale=0.02`、`actor_update_delay=2`、`target_noise_std=0.05`、`h∈[21000,33000] ft`、`u∈[600,850] ft/s`、多初始条件确定性选优 `best.pt`）修复。
 
-- **训练曲线（`fig12.png`）**：50 回合移动平均回报从初期 `-5699.4` 稳步收敛至 `-948.9`，单回合最优回报 **`-548.26`**，Critic loss 稳定收敛无发散。
+使用 `configs/train_baseline.yaml` 训练 3,000 回合（约 20 分钟）后，冻结最佳策略权重 `artifacts/runs/full_train/checkpoints/best.pt`，零样本部署至全部 4 个真实 JSBSim 场景（**全程零坠机、零失速、零 NaN**）：
 
-| 场景 | 时长 / 步数 | 终止状态 | 关键物理实测表现 | 对应图表 |
+- **训练收敛（`fig12.png`）**：单回合最优回报从 `-548.26` 提升至 **`-150.63`**（窄高度范围 1,500 回合实验曾达 `-43.0`），Critic loss 从 `46.89` 稳步收敛至 **`0.058`**。
+
+| 场景 | 时长 / 步数 | 终止状态 | 修复后关键物理实测表现（对比原基线） | 对应图表 |
 | :--- | :--- | :---: | :--- | :--- |
-| **Scenario 1**<br>定值航向/高度跟踪 | 30 s<br>150 / 150 步 | `time_limit_success` | 高度从 `9144 m` 平滑俯冲收敛至 **`8219.5 m`**（目标 `8229.6 m`，**稳态误差仅 10.1 m / 33 ft**）；航向 `95° → 21.6°`；加力油门触发至 `2.0`，前缘襟翼 `LEF` 触发至 `25°`（`1.0`） | `fig13`–`fig17.png` |
-| **Scenario 2**<br>10 航路点三维跟踪 | 255 s<br>1275 / 1275 步 | `time_limit_success` | 自主依序通过 **WP 1 → WP 2 → WP 3**（在 `6277–7841 m` 间连续完成爬升/俯冲与大角度转向），随后在 WP 4 附近盘旋 | `fig19`–`fig25.png` |
-| **Scenario 3**<br>阶跃目标 + 传感器噪声 | 240 s<br>1200 / 1200 步 | `time_limit_success` | 仅在 9 km 高空训练，却在 Table 6 高斯噪声下成功跨包线俯冲至 **`500 m`** 稳飞、80 s 阶跃爬升至 **`2000 m`**、160 s 阶跃回落至 **`495.5 m`**（误差 **4.5 m**） | `fig26.png` |
-| **Scenario 4**<br>双机 Prey–Chaser 追逃 | 255 s<br>1275 / 1275 步 | 全程完赛 | 两架独立 JSBSim F-16 共享同一冻结权重：Chaser 从初始 `6060.5 m` 抵近至 **`min_range = 187.9 m`**，进入尾后 1 km / 20° 视锥 `3.0 s`，完整复现超冲后盘旋重新占尾机动（`overshoot_count = 1`） | `fig27`–`fig28.png` |
+| **Scenario 1**<br>定值航向/高度跟踪 | 30 s<br>150 / 150 步 | `time_limit_success` | 航向静差由 `21.6°` 压至 **`8.4°`**（持续收敛）；加力油门正常触发（`1.65–1.94`），巡航马赫数维持 **`M=0.80–0.85`**（消除怠速掉速至 `0.662`）；飞行员过载 $n_z$ 恢复向上为正（平飞 **`+1.0 g`**、拉起 `+4.6 g`、推杆 `-3.8 g`）；前缘襟翼 `LEF` 正常触发 | `fig13`–`fig17.png` |
+| **Scenario 2**<br>10 航路点三维跟踪 | 540 s<br>2700 / 2700 步 | `time_limit_success` | 沿论文 Fig. 23/24 像素级反演的精确 10 航点（总航程 `100.05 km`）从仅过 3/10 提升至**贯通 WP 1 → WP 10（10/10 航点全部抵达，爬升至 `12,506 m`）**，最低马赫数 **`M_min = 0.455`**（彻底消除 `0.285` 临失速盘旋） | `fig19`–`fig25.png` |
+| **Scenario 3**<br>阶跃目标 + 传感器噪声 | 240 s<br>1200 / 1200 步 | `time_limit_success` | 对齐论文 Fig. 26 从 **`500 m, 350°`** 低空起步；总回报从 `-26,184` 大幅改善至 **`-8,962`**（2.9× 提升）；副翼满幅饱和占比由 `29.3%` 降至 **`16.7%`**，升降舵/方向舵饱和 **`0.0%`**，全程巡航 `M=0.84–0.87` | `fig26.png` |
+| **Scenario 4**<br>双机 Prey–Chaser 追逃 | 540 s<br>2700 / 2700 步 | 双机均 `time_limit_success` | **Prey 贯通全部 WP 1 → WP 10**（消除原基线 WP 5 前 `M=0.231` 深度失速与 `time_limit_fail`），`M_min = 0.497`；**Chaser 全程高速尾随切内圈**（`M_min = 0.446`），图例与标题已修正为 `Prey` / `Chaser` | `fig27`–`fig28.png` |
 
-### 4.3 现象诊断与进一步精调建议
+### 4.3 动力学—Bellman 视界发现与后续精调方向
 
-本轮基线首跑在**高度跟踪精度与跨包线抗噪鲁棒性**上已高度复现论文表现（10 m 高空稳态误差、4.5 m 低空带噪阶跃误差、双机抵近 188 m），主要残留差距是**约 21° 的航向稳态静差**（导致训练停在 `avg50 ≈ -1000` 平台期未触发 `-50` 早停，以及场景 2 在 WP 4 盘旋）。根因定位如下：
-1. 默认 `noise.sigma_min: 0.02` 在第 1,535 回合即锁死探索噪声下限，未能像论文后期持续衰减至 `~0.002` 进行精细微调；
-2. 固定 `actor_lr: 1e-3` 配合 Table 3 中滚转角 $\epsilon_\phi$ 与航向角 $\epsilon_\psi$ 同权重惩罚，在小航向误差区间（$<25^\circ$）易停留在“保持平翼、不愿压坡度转弯”的局部极小。
-
-如需进一步将航向静差压至 `< 3°` 并贯通全部 10 个航点，可在 `configs/train_baseline.yaml` 中尝试：
-- 将 `noise.sigma_min` 降至 `0.002`（或 `0.0`）；
-- 将 `ddpg.actor_lr` 降至 `3e-4` 并适当提高 `observation.scale[3]`（航向误差缩放系数，增强小角误差分辨率）。
+1. **核心机理发现**：在协调转弯 $\dot{\psi} = \frac{g}{V}\tan\phi$ 与 Table 3 同权惩罚 $\lambda_\phi = \lambda_\psi$ 下，小坡度转弯消除单位航向角误差的滚转积分代价周期为 $V/g \approx 23.4\text{ s}$（$V=230\text{ m/s}$）；原 `gamma=0.99`（$\Delta t=0.2\text{ s}$）有效折扣视界仅 $20.0\text{ s} < 23.4\text{ s}$，导致 Bellman 方程严格惩罚小角度滚转。将 `ddpg.gamma` 提升至 **`0.996`**（有效视界 `50.0 s`）后，无需改动论文 Table 3 权重即可消除 $\pm 25^\circ$ 死区。
+2. **剩留精调空间**：在加宽训练高度区间 `[21000, 33000] ft` 以彻底消除场景 2/4 大爬升越界后，3,000 回合在场景 3 末段（`160–240 s`）左转航向跟踪仍有提升空间；延长训练至 `5,000` 回合或增大 `eval_interval` 确定性验证集覆盖度可进一步压小稳态航向误差。
 
 ---
 
@@ -188,9 +185,10 @@ PYTHONPATH=src uv run --frozen python scripts/make_figures.py \
 1. **原论文 4 处印刷勘误已修正**：Eq. (39) 对数障碍公式符号与因式错误、Eq. (40) 区间外实际斜率为 $\pm 2\lambda$、Eq. (38) Polyak 软更新方向、Eq. (44) 球面大圆前向方位角目标纬度余弦项。
 2. **JSBSim 1.3.3 `f16.xml` 实证排雷**：
    - `fcs/flap-pos-norm` 为未驱动死属性（恒 0），第 13 维观测必须映射 `fcs/lef-pos-norm`（15°/25° 调度与论文 Fig. 15 完全一致）；
-   - `ic.py` 必须显式收起落架（`gear=0`）并调用 `init_running(0)` 启动发动机；
+   - `accelerations/n-pilot-z-norm` 在 JSBSim 机体 Z 轴向下约定中平飞为 `-1.0 g`，`aircraft.py` 取负号输出向上为正的飞行员法向过载 `nz_g`（与论文 Fig. 17 一致）；
+   - `ic.py` 必须显式收起落架（`gear=0`）并调用 `init_running(0)` 启动发动机，同时支持可选 `h_range_ft`/`u_range_fps` 区间随机化；
    - 经纬度必须统一采用大地纬度 `position/lat-geod-deg`（与地心纬度 `lat-gc-deg` 在 47°N 相差 21.4 km）；
    - OU 探索噪声采用方差保持型离散化 $\sigma\sqrt{2\theta\,\Delta t}$（避免朴素 $\sigma\sqrt{\Delta t}$ 导致平稳标准差膨胀 84%）。
 3. **两项透明声明的已知偏差**：
    - **R5（场景 3 噪声层）**：Table 6 高斯传感器噪声注入在策略观测层与奖励误差计算中，未强行覆写 JSBSim 内部 C++ FCS 闭环状态；
-   - **R6（10 航点经纬度）**：原论文未给出 10 个航点的经纬度数值表，`configs/scenario2_waypoints.yaml` 中的坐标为对照 Fig. 24 的几何反演重建（总航程 64.96 km，约 255 s），支持在 YAML 中一键替换或开启随机航点模式。
+   - **R6（10 航点经纬度与切换半径）**：原论文未给出 10 航点经纬度数值表与切换半径，`configs/scenario2_waypoints.yaml` 与 `scenario4_prey_chaser.yaml` 中的 10 组坐标已从论文 Fig. 23（$l_c, \mu_c$ 分段常数曲线）与 Fig. 24 精确像素级反演重建（总航程 `100.05 km`，`switch_radius_m = 1500 m` 匹配高速 F-16 转弯半径），并支持在 YAML 中一键替换或开启随机航点模式。

@@ -133,3 +133,29 @@ def test_p2_01_and_p2_04_env_guards():
     cmd = replace(env.config.command.as_command(), psi_c_rad=np.radians(1.0))
     errs = env._compute_errors(tel, cmd)
     assert np.degrees(errs.eps_psi_rad) == pytest.approx(2.0, abs=1e-6)
+
+
+def test_trainer_eval_fn_selects_best_checkpoint(tmp_path):
+    env = FakeFlightEnv(max_steps=5)
+    cfg = DDPGConfig(
+        max_episodes=4, warmup_steps=2, batch_size=4, replay_capacity=100, eval_interval=2, seed=11
+    )
+    agent = DDPGAgent(cfg, NetworkConfig(actor_hidden=(16,), critic_hidden=(16,)))
+    scores = iter([-500.0, -120.0])
+    calls = []
+
+    def fake_eval(_agent):
+        val = next(scores)
+        calls.append(val)
+        return val
+
+    report = Trainer(
+        env, agent, cfg, noise_cfg=NoiseConfig(seed=11), out_dir=tmp_path, max_steps_per_episode=5, eval_fn=fake_eval
+    ).train()
+    assert calls == [-500.0, -120.0]
+    assert report.best_checkpoint is not None and report.best_checkpoint.exists()
+    _, meta = __import__("rlc4aircraft.agents.checkpoint", fromlist=["load_checkpoint"]).load_checkpoint(
+        report.best_checkpoint
+    )
+    assert meta["eval_return"] == pytest.approx(-120.0)
+    assert meta["episode"] == 4

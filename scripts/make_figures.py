@@ -207,7 +207,7 @@ def render(source, out, *, returns_path=None):
         else:
             save(26, figures.plot_fig26_step_noise(run), label)
     if comparison:
-        label = "Synthetic" if synthetic else "Recorded tracks"
+        label = "Synthetic" if synthetic else ""
         save(27, tracks.plot_fig27_prey_chaser_windows(*comparison), label)
         save(28, tracks.plot_fig28_prey_chaser_map(*comparison), label)
     return written

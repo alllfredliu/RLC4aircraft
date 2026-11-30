@@ -19,7 +19,7 @@ ic:
 observation:
   flap_channel: lef              # [lef|tef|both]   see DESIGN_PLAN 2.5.2
   wrap_heading: true
-  clip: 2.0
+  clip: 4.0                      # accommodates +/-6000 ft climbs/dives without clipping eps_h
   # 13 values, index 0..12, see DESIGN_PLAN 2.2 table
   scale: [0.0005, 0.3183098861837907, 0.3183098861837907, 0.3183098861837907, 1.0, 1.0,
           2.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0]

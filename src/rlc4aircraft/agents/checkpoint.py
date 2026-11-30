@@ -20,6 +20,7 @@ from rlc4aircraft.contracts import (
 )
 
 _STATEFUL = ("actor", "critic", "target_actor", "target_critic", "actor_optimizer", "critic_optimizer")
+_OPTIONAL_STATEFUL = ("critic2", "target_critic2", "critic2_optimizer")
 
 
 class FrozenPolicy:
@@ -48,6 +49,11 @@ assert issubclass(FrozenPolicy, DeterministicPolicyProtocol)
 def save_checkpoint(path: str | Path, agent: DDPGAgent, meta: dict) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    state = {name: getattr(agent, name).state_dict() for name in _STATEFUL}
+    for name in _OPTIONAL_STATEFUL:
+        member = getattr(agent, name, None)
+        if member is not None:
+            state[name] = member.state_dict()
     snapshot = {
         "ddpg": asdict(agent.cfg),
         "network": asdict(agent.net_cfg),
@@ -55,7 +61,7 @@ def save_checkpoint(path: str | Path, agent: DDPGAgent, meta: dict) -> None:
         "act_dim": agent.act_dim,
         "noise_sigma": meta.get("noise_sigma", agent.noise_sigma),
         "meta": meta,
-        "state": {name: getattr(agent, name).state_dict() for name in _STATEFUL},
+        "state": state,
     }
     with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
         tmp = Path(stream.name)
@@ -82,6 +88,10 @@ def load_checkpoint(path: str | Path) -> tuple[DDPGAgent, dict]:
     )
     for name in _STATEFUL:
         getattr(agent, name).load_state_dict(snapshot["state"][name])
+    for name in _OPTIONAL_STATEFUL:
+        member = getattr(agent, name, None)
+        if member is not None and name in snapshot["state"]:
+            member.load_state_dict(snapshot["state"][name])
     agent.noise_sigma = snapshot["noise_sigma"]
     return agent, snapshot["meta"]
 

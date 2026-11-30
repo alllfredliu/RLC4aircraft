@@ -29,3 +29,18 @@ def test_figures_render(tmp_path):
         with Image.open(path) as png:
             assert png.format == "PNG"
             png.verify()
+
+
+def test_prey_chaser_figure_labels():
+    from rlc4aircraft.viz import tracks
+
+    make_figures = _load_make_figures()
+    prey = make_figures.synthetic_run(2)
+    chaser = make_figures.synthetic_run(2, alternate=True)
+    fig27 = tracks.plot_fig27_prey_chaser_windows(prey, chaser)
+    fig28 = tracks.plot_fig28_prey_chaser_map(prey, chaser)
+    labels27 = [t.get_text() for t in fig27.axes[0].get_legend().get_texts()]
+    labels28 = [t.get_text() for t in fig28.axes[0].get_legend().get_texts()]
+    assert labels27[:2] == ["Prey", "Chaser"]
+    assert labels28[:2] == ["Prey", "Chaser"]
+    assert "Prey" in fig27.get_suptitle() and "Prey" in fig28.get_suptitle()

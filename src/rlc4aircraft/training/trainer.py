@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -57,6 +57,7 @@ class Trainer:
         run_source: str = "unknown",
         max_steps_per_episode: int | None = None,
         progress_every: int = 50,
+        eval_fn: Callable[[DDPGAgent], float] | None = None,
     ) -> None:
         self.env = env
         self.agent = agent
@@ -66,6 +67,7 @@ class Trainer:
         self.config_snapshot = dict(config_snapshot) if config_snapshot is not None else None
         self.run_source = run_source
         self.progress_every = progress_every
+        self.eval_fn = eval_fn
         self.max_steps = (
             max_steps_per_episode
             if max_steps_per_episode is not None
@@ -103,6 +105,7 @@ class Trainer:
         returns: list[float] = []
         update_history: list[dict[str, float]] = []
         best_return = -math.inf
+        best_eval_return = -math.inf
         total_steps = 0
         early_stopped = False
         t_start = time.monotonic()
@@ -119,13 +122,13 @@ class Trainer:
             ep_return = 0.0
             ep_steps = 0
             for _ in range(self.max_steps):
-                a_norm_clean = self.agent.act(obs, deterministic=True)
                 if total_steps >= self.cfg.warmup_steps:
+                    a_norm_clean = self.agent.act(obs, deterministic=True)
                     noise_vec = self.noise.sample()
+                    a_norm = np.clip(a_norm_clean + noise_vec, -1.0, 1.0).astype(np.float32)
                 else:
-                    noise_vec = np.zeros(self.env.action_dim, dtype=np.float32)
-
-                a_norm = np.clip(a_norm_clean + noise_vec, -1.0, 1.0).astype(np.float32)
+                    # Uniform random action exploration during warmup for diverse initial replay transitions.
+                    a_norm = noise_rng.uniform(-1.0, 1.0, size=self.env.action_dim).astype(np.float32)
                 a_phys = map_action_norm_to_physical(a_norm)
                 next_obs, reward, terminated, truncated, _ = self.env.step(a_phys)
 
@@ -158,7 +161,7 @@ class Trainer:
 
             if ep_return > best_return:
                 best_return = ep_return
-                if best_ckpt is not None:
+                if best_ckpt is not None and (self.eval_fn is None or self.cfg.eval_interval <= 0):
                     save_checkpoint(
                         best_ckpt,
                         self.agent,
@@ -168,6 +171,35 @@ class Trainer:
                             "episode_return": ep_return,
                             "noise_sigma": self.noise.sigma,
                         },
+                    )
+
+            run_eval = (
+                self.eval_fn is not None
+                and self.cfg.eval_interval > 0
+                and (episode % self.cfg.eval_interval == 0 or episode == self.cfg.max_episodes)
+            )
+            if run_eval and self.eval_fn is not None:
+                eval_ret = float(self.eval_fn(self.agent))
+                if eval_ret > best_eval_return:
+                    best_eval_return = eval_ret
+                    if best_ckpt is not None:
+                        save_checkpoint(
+                            best_ckpt,
+                            self.agent,
+                            {
+                                "episode": episode,
+                                "total_steps": total_steps,
+                                "episode_return": ep_return,
+                                "eval_return": eval_ret,
+                                "noise_sigma": self.noise.sigma,
+                            },
+                        )
+                if self.out_dir is not None:
+                    print(
+                        f"[ep {episode}/{self.cfg.max_episodes}] EVAL "
+                        f"eval_ret={eval_ret:.1f} best_eval={best_eval_return:.1f} "
+                        f"sigma={self.noise.sigma:.4f} elapsed={time.monotonic() - t_start:.1f}s",
+                        flush=True,
                     )
 
             if last_ckpt is not None:
@@ -184,6 +216,22 @@ class Trainer:
 
             if self.early_stop(ep_return):
                 early_stopped = True
+                if self.eval_fn is not None and self.cfg.eval_interval > 0:
+                    eval_ret = float(self.eval_fn(self.agent))
+                    if eval_ret > best_eval_return:
+                        best_eval_return = eval_ret
+                        if best_ckpt is not None:
+                            save_checkpoint(
+                                best_ckpt,
+                                self.agent,
+                                {
+                                    "episode": episode,
+                                    "total_steps": total_steps,
+                                    "episode_return": ep_return,
+                                    "eval_return": eval_ret,
+                                    "noise_sigma": self.noise.sigma,
+                                },
+                            )
                 if self.out_dir is not None:
                     avg5 = float(np.mean(returns[-self.cfg.early_stop_window :]))
                     print(
@@ -215,6 +263,7 @@ class Trainer:
                 "n_episodes": len(returns),
                 "total_steps": total_steps,
                 "best_return": float(best_return) if returns else None,
+                "best_eval_return": float(best_eval_return) if math.isfinite(best_eval_return) else None,
                 "last_return": float(returns[-1]) if returns else None,
                 "early_stopped": early_stopped,
                 "n_updates": len(update_history),

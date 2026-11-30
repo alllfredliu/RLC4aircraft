@@ -42,7 +42,8 @@ def read_telemetry(fdm: FGFDMExec) -> AircraftTelemetry:
         beta_rad=float(fdm[p.BETA]),
         mach=float(fdm[p.MACH]),
         vc_kts=float(fdm[p.VC]),
-        nz_g=float(fdm[p.NZ]),
+        # JSBSim n-pilot-z-norm is positive downward (-1g in level flight); negate for upward-positive pilot load factor (Fig. 17).
+        nz_g=-float(fdm[p.NZ]),
         gamma_rad=float(fdm[p.GAMMA]),
         throttle_pos_norm=float(fdm[p.THROTTLE_POS]),
         aileron_pos_rad=float(fdm[p.AILERON_RAD]),

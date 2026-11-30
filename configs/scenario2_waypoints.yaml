@@ -1,21 +1,26 @@
 # Scenario 2: 10-waypoint 3D sequence following (SPEC Sect. 4.2.2, Figs. 19-25)
 inherit: default.yaml
 
+ic:
+  psi_rad: 1.6580627893946132  # 95.0 deg (matches Paper Fig. 23 initial heading)
+  randomize_psi: false
+
 scenario:
   name: scenario2
-  switch_radius_m: 800.0
-  # (lat_deg, lon_deg, h_m) -- geometric reconstruction from Fig. 24 (DESIGN_PLAN 2.6.1, Risk R6)
+  duration_s: 540.0            # auto-terminates early upon completing WP 10 (100 km digitized route)
+  switch_radius_m: 1500.0      # matched to high-subsonic F-16 turning radius (~1.5 km vs 8.4-12.4 km legs)
+  # (lat_deg, lon_deg, h_m) -- digitized directly from Paper Fig. 23 (l_c, mu_c) & Fig. 24 (h_c)
   fixed_waypoints:
-    - [47.0350, 122.0300, 7382.0]
-    - [47.0700, 122.0700, 6277.0]
-    - [47.1200, 122.0350, 7841.0]
-    - [47.0900, 121.9650, 6871.0]
-    - [47.1450, 121.9350, 8588.0]
-    - [47.2000, 122.0000, 8481.0]
-    - [47.1650, 122.0600, 10150.0]
-    - [47.2300, 122.0450, 10421.0]
-    - [47.2800, 121.9700, 12157.0]
-    - [47.2450, 121.8850, 11506.0]
+    - [47.0839, 121.9581, 7382.0]
+    - [47.1818, 122.0375, 6277.0]
+    - [47.1192, 121.9524, 7841.0]
+    - [47.0422, 122.0101, 6871.0]
+    - [46.9795, 121.9478, 8588.0]
+    - [47.0394, 122.0286, 8481.0]
+    - [47.1303, 121.9510, 10150.0]
+    - [47.2184, 121.8820, 10421.0]
+    - [47.2708, 121.7930, 12157.0]
+    - [47.3492, 121.8435, 11506.0]
   random:
     enabled: false
     count: 10

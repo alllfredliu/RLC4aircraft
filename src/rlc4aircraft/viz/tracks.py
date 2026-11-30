@@ -89,16 +89,16 @@ def plot_fig25_3d_track(run):
     return fig
 
 
-def plot_fig27_prey_chaser_windows(first, second):
+def plot_fig27_prey_chaser_windows(first, second, *, labels=("Prey", "Chaser")):
     """Compare two already recorded tracks in four consecutive, equal time windows."""
     start = max(first.sim_time_s[0], second.sim_time_s[0])
     end = min(first.sim_time_s[-1], second.sim_time_s[-1])
     if end <= start:
         raise ValueError("flight records require overlapping times")
-    fig, axes = canvas("Recorded tracks over time", 2, 2, size=(9, 8))
+    fig, axes = canvas("Prey–Chaser tracks over time", 2, 2, size=(9, 8))
     edges = np.linspace(start, end, 5)
     for i, ax in enumerate(axes):
-        for run, label, color in [(first, "Track A", BLUE), (second, "Track B", ORANGE)]:
+        for run, label, color in [(first, labels[0], BLUE), (second, labels[1], ORANGE)]:
             mask = (run.sim_time_s >= edges[i]) & (run.sim_time_s <= edges[i + 1])
             ax.plot(
                 series(run.telemetry, "lon_deg")[mask],
@@ -112,9 +112,9 @@ def plot_fig27_prey_chaser_windows(first, second):
     return fig
 
 
-def plot_fig28_prey_chaser_map(first, second):
-    fig, (ax,) = canvas("Recorded ground tracks", size=(7.4, 6))
-    for run, label, color in [(first, "Track A", BLUE), (second, "Track B", ORANGE)]:
+def plot_fig28_prey_chaser_map(first, second, *, labels=("Prey", "Chaser")):
+    fig, (ax,) = canvas("Prey–Chaser ground tracks", size=(7.4, 6))
+    for run, label, color in [(first, labels[0], BLUE), (second, labels[1], ORANGE)]:
         ax.plot(series(run.telemetry, "lon_deg"), series(run.telemetry, "lat_deg"), color=color, label=label)
     _waypoints(ax, first)
     _map_axes(ax, first.telemetry[0].lat_deg)

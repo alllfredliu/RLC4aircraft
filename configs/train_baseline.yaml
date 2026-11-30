@@ -1,6 +1,30 @@
-# Baseline heading & altitude following training (SPEC Sect. 4.1, DESIGN_PLAN 2.6.0)
-# Tuning note (R2): If 500-ep mean_return shows no upward trend, tune observation.scale first, then ddpg.gamma.
+# Baseline heading & altitude following training (SPEC Sect. 4.1, Sect. 5.1, DESIGN_PLAN 2.6.0)
+# Randomizes initial heading, altitude (dive + climb around 27,000 ft), and airspeed per Sect. 5.1
+# so the policy learns both positive thrust/afterburner climbs and fine small-angle heading tracking.
 inherit: default.yaml
+
+ic:
+  randomize_psi: true
+  h_range_ft: [21000.0, 33000.0]
+  u_range_fps: [600.0, 850.0]
+
+noise:
+  sigma0: 0.25
+  sigma_min: 0.002
+  decay: 1.0e-5
+
+ddpg:
+  gamma: 0.996
+  actor_lr: 0.0003
+  critic_lr: 0.0003
+  polyak_tau: 0.005
+  reward_scale: 0.02
+  actor_update_delay: 2
+  target_noise_std: 0.05
+  target_noise_clip: 0.1
+  twin_critic: true
+  warmup_steps: 3000
+  eval_interval: 100
 
 scenario:
   name: scenario1

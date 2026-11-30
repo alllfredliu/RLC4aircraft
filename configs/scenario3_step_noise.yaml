@@ -1,6 +1,11 @@
 # Scenario 3: Stepwise varying target with zero-mean Gaussian sensor noise (SPEC Sect. 4.2.3, Table 6, Fig. 26)
 inherit: default.yaml
 
+ic:
+  h_ft: 1640.4199475065617   # 500.0 m (matches Paper Fig. 26 initial altitude)
+  psi_rad: 6.108652381980153 # 350.0 deg (matches Paper Fig. 26 initial heading)
+  randomize_psi: false
+
 scenario:
   name: scenario3
   duration_s: 240.0
